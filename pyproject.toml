@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zam-remake"
+version = "0.4.0"
+description = "Zetta AI Models for Heroku Userbot"
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.packages.find]
+include = ["zetta*", "builtin_skills*"]
+
+[tool.setuptools.package-data]
+"*" = ["SKILL.md"]

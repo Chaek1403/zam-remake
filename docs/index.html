@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zetta AI Models · Руководство / Guide</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#100b20;color:#f6f3ff;font:17px/1.65 system-ui,sans-serif}
+main{max-width:880px;margin:auto;padding:32px 6vw 90px}nav{display:flex;gap:16px;flex-wrap:wrap;font-size:15px}
+a{color:#d5baff;text-underline-offset:4px}h1{font-size:clamp(38px,7vw,64px);line-height:1.08;letter-spacing:-.045em;margin:28px 0}
+h2{margin:52px 0 10px;line-height:1.25}h3{color:#d4c2ff}code,pre{background:#271948;border-radius:7px;overflow-wrap:anywhere}
+code{padding:2px 5px;font-size:.92em}pre{padding:18px;white-space:pre-wrap;font-size:14px}aside{border-left:4px solid #a86aff;padding:14px 20px;background:#21153d;border-radius:0 14px 14px 0}
+b{color:#d6b3ff}header{padding:50px 0 12px}header b{display:inline-block;background:linear-gradient(140deg,#bd42ff,#5200d7);padding:9px 17px;color:white;font:bold 30px system-ui;border-radius:50%;margin-right:12px}dt{margin-top:18px}dd{margin:4px 0;color:#d5d0e5}section{border-top:1px solid #573e80;margin-top:50px}
+</style>
+<main>
+<nav><a href="https://github.com/Chaek1403/zam-remake">GitHub ↗</a><a href="#install">Запуск</a><a href="#commands">Команды</a><a href="#files">Документы</a><a href="#skills">Навыки</a><a href="#english">English</a></nav>
+<header><b>Z</b> ZETTA AI MODELS · 0.4.0<h1>От реплая до файла</h1></header>
+<aside>Демо на Linux. Локальный HTTP-сервер имитирует ответы модели и вызывает инструменты. Плата за генерацию не взимается. Настоящих переводов, анализа и OCR пока нет.</aside>
+<h2 id="install">Как запустить</h2>
+<p>Для проверки без аккаунта открой каталог репозитория и создай окружение Python 3.10. При первом вызове tiktoken может понадобиться интернет для загрузки словаря.</p>
+<pre>python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m adapters.console</pre>
+<p>Введи <code>.zai Привет</code> и <code>.exit</code>. Альтернативный запуск демо через Docker — <code>docker build -t zam .</code> и <code>docker run --rm -it zam</code>.</p>
+<h3>Heroku Userbot</h3>
+<p>Для интеграции нужна уже настроенная Heroku. Проверено на загрузчике b789dac9 и Python 3.10.19. Установи зависимости из requirements.txt в совместимое окружение юзербота. Для PDF нужны pdftotext из Poppler, fc-match из Fontconfig и DejaVu Sans. Для старого Word нужен antiword.</p>
+<p>Перед запуском сервера и Heroku задай им одинаковые переменные окружения. На тестовой машине открой отдельную оболочку, выполни команды ниже и из этой же оболочки запусти свою Heroku обычным способом. Не запускай второй экземпляр поверх работающего. Для системной службы используй её приватное окружение.</p>
+<pre>export ZAM_LOCAL_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export ZAM_LOCAL_PORT=18763
+python server.py &amp;
+ZAM_PID=$!</pre>
+<p>Прикрепи проверенный <a href="https://github.com/Chaek1403/zam-remake/blob/main/dist/ZAM.py">dist/ZAM.py</a> в Избранном и ответь на него командой <code>.lm</code>. Проверь <code>.zam text</code> и <code>.zmodel</code>. Остановить демонстрационный сервер из той же оболочки можно через <code>kill "$ZAM_PID"</code>. При перезапуске с новым ключом обнови окружение обоих процессов. Токен Telegram-бота для этого не подходит.</p>
+<h2 id="commands">Команды</h2>
+<dl>
+<dt><code>.zam</code> · <code>.zam text</code> · <code>.help ZAM</code></dt><dd>Меню владельца, текстовая версия и справка. Кнопки требуют настроенного inline-бота Heroku.</dd>
+<dt><code>.zai запрос</code> · <code>.zcode задача</code></dt><dd>Диалог и профиль программирования. Можно ответить на сообщение, документ или альбом.</dd>
+<dt><code>.zmodel</code> · <code>.zmodel demo-fast</code> · <code>.zroute rewrite demo-code</code></dt><dd>Список и выбор демомоделей. Маршруты chat, code, rewrite, translate. Вызови .zroute без параметров для просмотра.</dd>
+<dt><code>.rewrite короче</code> · <code>.translate en</code></dt><dd>Ответь на текст. Доступны «мягче», «деловой», «исправь» или своя инструкция. Изолированный запрос без истории.</dd>
+<dt><code>.zrole редактор Пиши кратко</code> · <code>.zrole редактор</code></dt><dd>Создать или выбрать роль. Второй вариант в ответ на .md импортирует UTF-8 до 32 КБ. До 40 ролей по 2048 токенов. Список — .zrole, отключение — .zrole off, удаление во всех диалогах темы — .zrole del редактор.</dd>
+<dt><code>.znew книга</code> · <code>.zsessions</code> · <code>.zuse main</code></dt><dd>До 40 диалогов на тему. Роль выбирается отдельно для каждого.</dd>
+<dt><code>.zremember факт</code> · <code>.zmemory</code> · <code>.zforget 1</code></dt><dd>До 20 фактов по 120 токенов. Они общие для диалогов темы. Удаление факта не стирает старые сообщения.</dd>
+<dt><code>.zcontext 16384</code> · <code>.zcompact</code> · <code>.zstats</code></dt><dd>Окно от 2048 до 1 000 000 токенов, по умолчанию 8192. Резерв 512. При заполнении примерно на 80% старые пары сворачиваются в выдержки. Счётчик o200k_base даёт оценку. HTTP-запрос ограничен 1 МиБ.</dd>
+<dt><code>.zfind слово</code> · <code>.zclear</code></dt><dd>Поиск до пяти совпадений, включая архив. Текстовая .zclear сразу очищает историю и сводку активного диалога в SQLite. В меню есть подтверждение. Роли, факты и сообщения Telegram сохраняются.</dd>
+</dl>
+<h2 id="files">Документы и срок хранения</h2>
+<p>Ответь на файл или элемент альбома командой <code>.zai Проверь документы</code>. Поддерживаются DOC, DOCX, текстовый PDF, TXT и MD. До 10 файлов по 10 МиБ, всего 25 МиБ. Для альбома проверяются девять соседних ID с каждой стороны. Если Telegram разделил файлы, проверь счётчик в ответе.</p>
+<p>Сначала API получает запрос, подпись и список вложений. Инструмент read_document принимает идентификатор и смещение. Демосервер запрашивает первые 1600 символов каждого документа. Для DOCX читаются абзацы и таблицы основной части. Парсер работает в дочернем процессе с ограничениями ресурсов. Открывай только доверенные документы.</p>
+<pre>.zexport pdf Первый раздел | Второй раздел
+.zexport docx Заметки со встречи
+.zexport pptx Цель | Эксперимент | Вывод</pre>
+<p>До 20 разделов, по 500 символов на слайд или 6000 на раздел документа. Можно ответить на обычный текст. Экспорт оформляет введённый текст с простыми заголовками. Результат отправляется в тот же чат.</p>
+<p>По умолчанию данные находятся в <code>~/.local/state/zam/</code>. Рядом с SQLite есть каталог .files. Внутри — папки тем с roles и skills, отдельно scratch. Роли 0.3 переносятся в Markdown при обращении к теме. Временные копии удаляются при выходе из запроса. После сбоя папки старше суток убираются при запуске или следующей команде. История и итоговые ответы хранятся отдельно. Используй тестовые данные в группах.</p>
+<h2 id="skills">Добавить свой навык</h2>
+<p>Сохрани этот пример как SKILL.md и ответь на файл командой <code>.zskill add</code>. Поддерживается простой формат с двумя полями в указанном порядке. Имя начинается с латинской буквы в нижнем регистре, допускает цифры и дефис. Файл до 16 КиБ.</p>
+<pre>---
+name: editor
+description: Проверка структуры статьи
+---
+Выдели тезис и покажи, где не хватает примера.</pre>
+<p>Проверь <code>.zskill</code> и <code>.zai @editor Проверь статью</code>. Демо подтвердит загрузку инструкции. Удалить свой навык можно через <code>.zskill del editor</code>. Встроенные pdf, docx, pptx и heroku-development защищены от замены.</p>
+<p>Импорт одного файла из публичного GitHub запускается вручную. Подставь полный SHA коммита, проверь исходник по ссылке и введи полученный код подтверждения. Следующий предпросмотр заменяет предыдущий. Скрипты не скачиваются и не исполняются.</p>
+<pre>.zskill github owner/repo SHA40 folder/SKILL.md
+.zskill confirm код</pre>
+<h2>Если что-то пошло не так</h2>
+<p>При HTTP 401 проверь общий ключ обоих процессов. Если окно заполнено, отправь меньше файлов или увеличь .zcontext. Для скана без слоя текста понадобится внешнее распознавание. Если кнопок нет, используй .zam text.</p>
+<section id="english" lang="en"><h2>English quick guide</h2>
+<p>Run the first command block under <a href="#install">Setup</a> for an account-free demo on Linux. Type .zai Hello, then .exit. The tokenizer may download its vocabulary on first use. Telegram integration requires a working Heroku Userbot installation. Install requirements.txt in its compatible Python environment, plus Poppler, Fontconfig, DejaVu Sans and antiword.</p>
+<p>Use the second shell block to start the local API. Start Heroku with the same environment and load dist/ZAM.py by replying with .lm. Never start two clients with the same session. Check .zam text and .zmodel. Stop the API with <code>kill "$ZAM_PID"</code>.</p>
+<p>Reply with .zai Read to a DOC, DOCX, PDF, TXT or MD file or album. Limits are 10 files, 10 MiB each and 25 MiB total. The demo requests the first 1,600 characters per file and reports a count. It does not perform OCR or reasoning. Use trusted files only. Temporary copies are removed when the run ends. After crashes, abandoned jobs older than 24 hours are swept at startup or on a later request. Chat questions and answers persist until .zclear.</p>
+<p>Try .zexport pptx Intro | Results to create two slides, or use pdf or docx. Use .zrole editor Write clearly to create a Markdown role. Reply to a SKILL.md matching the <a href="#skills">example</a> with .zskill add and invoke .zai @editor Review. GitHub imports require a full commit SHA and confirmation. Only one Markdown file is fetched. No scripts are executed.</p></section>
+</main></html>

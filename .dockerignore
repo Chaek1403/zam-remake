@@ -1,0 +1,12 @@
+*
+!zetta/
+!builtin_skills/
+!adapters/
+!tests/
+!requirements.txt
+!server.py
+!build.py
+**/__pycache__/
+**/*.key
+**/*.session*
+**/*.sqlite3*
