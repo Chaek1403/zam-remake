@@ -10,9 +10,9 @@ code{padding:2px 5px;font-size:.92em}pre{padding:18px;white-space:pre-wrap;font-
 b{color:#d6b3ff}header{padding:50px 0 12px}header b{display:inline-block;background:linear-gradient(140deg,#bd42ff,#5200d7);padding:9px 17px;color:white;font:bold 30px system-ui;border-radius:50%;margin-right:12px}dt{margin-top:18px}dd{margin:4px 0;color:#d5d0e5}section{border-top:1px solid #573e80;margin-top:50px}
 </style>
 <main>
-<nav><a href="https://github.com/Chaek1403/zam-remake">GitHub ↗</a><a href="#install">Запуск</a><a href="#commands">Команды</a><a href="#files">Документы</a><a href="#skills">Навыки</a><a href="#english">English</a></nav>
-<header><b>Z</b> ZETTA AI MODELS · 0.4.0<h1>От реплая до файла</h1></header>
-<aside>Демо на Linux. Локальный HTTP-сервер имитирует ответы модели и вызывает инструменты. Плата за генерацию не взимается. Настоящих переводов, анализа и OCR пока нет.</aside>
+<nav><a href="https://github.com/Chaek1403/zam-remake">GitHub ↗</a><a href="#install">Запуск</a><a href="#commands">Команды</a><a href="#knowledge">Знания и поиск</a><a href="#files">Документы</a><a href="#skills">Навыки</a><a href="#english">English</a></nav>
+<header><b>Z</b> ZETTA AI MODELS · 1.0.0<h1>ZAM для Heroku Userbot</h1></header>
+<p><a href="architecture.html">Целевая архитектура ZAM</a> · <a href="https://github.com/Chaek1403/zam-remake/blob/main/docs/MVP.md">Проверка установки и ограничения</a></p><aside>По умолчанию включено демо на Linux. Локальный HTTP-сервер имитирует ответы модели и вызывает инструменты. Плата за генерацию не взимается. Для реальной генерации подключи облачный API или локальный шлюз Antigravity. OCR не поддерживается.</aside>
 <h2 id="install">Как запустить</h2>
 <p>Для проверки без аккаунта открой каталог репозитория и создай окружение Python 3.10. При первом вызове tiktoken может понадобиться интернет для загрузки словаря.</p>
 <pre>python3.10 -m venv .venv
@@ -28,28 +28,46 @@ export ZAM_LOCAL_PORT=18763
 python server.py &amp;
 ZAM_PID=$!</pre>
 <p>Прикрепи проверенный <a href="https://github.com/Chaek1403/zam-remake/blob/main/dist/ZAM.py">dist/ZAM.py</a> в Избранном и ответь на него командой <code>.lm</code>. Проверь <code>.zam text</code> и <code>.zmodel</code>. Остановить демонстрационный сервер из той же оболочки можно через <code>kill "$ZAM_PID"</code>. При перезапуске с новым ключом обнови окружение обоих процессов. Токен Telegram-бота для этого не подходит.</p>
+<h2 id="gemini">Gemini через Antigravity</h2>
+<p>Для рабочего режима запусти Antigravity и войди в аккаунт. В окружении сервера и Heroku до запуска задай следующие переменные вместе с общим локальным ключом.</p>
+<pre>export ZAM_BACKEND=antigravity
+export ZAM_SIMULATION="$PWD/workspace simulation"
+export ZAM_AGENT_FILES="$HOME/.local/state/zam-agent-files"
+export ZAM_AGENT_DIR="$HOME/.local/state/zam-agent"
+export ZAM_STATE_DIR="$HOME/.local/state/zam-live"</pre>
+<p>Проверь .zmodel и .zam text. Модель gemini-helium-high получает запросы, историю, активную роль и извлечённые по запросу фрагменты. Локальный шлюз использует облачную квоту аккаунта. Antigravity ведёт собственную историю. Команда .zclear сбрасывает привязку и локальную историю диалога, сохраняя записи в Antigravity. После смены чата, темы или диалога шлюз откроет отдельную сессию. Для отключения закрой процессы, убери переменные и запусти оба процесса в деморежиме.</p>
+<p><a href="https://github.com/Chaek1403/zam-remake/blob/main/docs/GEMINI.md">Справка по симуляции, доступам и устранению ошибок</a></p>
 <h2 id="commands">Команды</h2>
 <dl>
 <dt><code>.zam</code> · <code>.zam text</code> · <code>.help ZAM</code></dt><dd>Меню владельца, текстовая версия и справка. Кнопки требуют настроенного inline-бота Heroku.</dd>
+<dt>Провайдеры и потоковый ответ</dt><dd>Открой «ZAM — Ключи API» в KDE. Затем .zam → Провайдеры → Добавить собственную модель. В Telegram вводи только имя модели. Пример разового выбора — .zai --model 2 запрос. Для незнакомой модели проверь маршрут и цену перед .zai --confirm КОД. .zmodel 1 назначает основную, .zroute translate 2 — перевод. Обновление при поступлении фрагментов раз в пять секунд. .zstop или .stop прерывает ожидание. Провайдер может начислить плату. <a href="https://github.com/Chaek1403/zam-remake/blob/main/docs/PROVIDERS.md">Настройка шести API</a></dd>
+<dt>Контакты и ссылки</dt><dd>В Избранном открой .zam → Контакты или введи .zam friend add Саша @username. Подтверди доступ через .zam confirm код. Друг сможет писать .zai в личку через отдельную сессию Gemini без инструментов. Расходуется квота владельца. Отзыв через .zam friend del Саша. В обычном .zai укажи одну прямую HTTPS-ссылку для чтения или попроси установить навык по ссылке GitHub на SKILL.md. Проверь файл и подтверди через .zskill confirm код в той же теме.</dd>
+<dt>🔐 Допуск</dt><dd>Допуск настраивает владелец в Избранном через .zam access. Лёгкий (light) ограничен текущим чатом. Стандартный (standard, по умолчанию) допускает явный запрос .zai --to @username --read 5 подготовь ответ. Расширенный (advanced) позволяет выбирать адресатов из списка владельца. Прочитанные тексты передаются Gemini и могут остаться в истории Antigravity. Новый текст отправляется после .zam confirm с одноразовым кодом. Только точный одобренный шаблон может отправляться автоматически. <a href='GEMINI.md'>Подробнее</a></dd>
+<dt><code>.zai --once запрос</code> · <code>.zai --model имя запрос</code></dt><dd>Флаги можно объединять. Разовый запрос сохраняет роль, пропускает факты и историю, не записывает пару в SQLite. Статистика и история Antigravity остаются. Выбор модели действует один раз. Для буквального ввода флагов используй <code>.zai -- текст</code>. Gemini получает тип чата и доступное название группы или канала. Попроси ответить на команду или написать отдельно в той же теме. По умолчанию редактируется команда.</dd>
 <dt><code>.zai запрос</code> · <code>.zcode задача</code></dt><dd>Диалог и профиль программирования. Можно ответить на сообщение, документ или альбом.</dd>
 <dt><code>.zmodel</code> · <code>.zmodel demo-fast</code> · <code>.zroute rewrite demo-code</code></dt><dd>Список и выбор демомоделей. Маршруты chat, code, rewrite, translate. Вызови .zroute без параметров для просмотра.</dd>
 <dt><code>.rewrite короче</code> · <code>.translate en</code></dt><dd>Ответь на текст. Доступны «мягче», «деловой», «исправь» или своя инструкция. Изолированный запрос без истории.</dd>
 <dt><code>.zrole редактор Пиши кратко</code> · <code>.zrole редактор</code></dt><dd>Создать или выбрать роль. Второй вариант в ответ на .md импортирует UTF-8 до 32 КБ. До 40 ролей по 2048 токенов. Список — .zrole, отключение — .zrole off, удаление во всех диалогах темы — .zrole del редактор.</dd>
 <dt><code>.znew книга</code> · <code>.zsessions</code> · <code>.zuse main</code></dt><dd>До 40 диалогов на тему. Роль выбирается отдельно для каждого.</dd>
-<dt><code>.zremember факт</code> · <code>.zmemory</code> · <code>.zforget 1</code></dt><dd>До 20 фактов по 120 токенов. Они общие для диалогов темы. Удаление факта не стирает старые сообщения.</dd>
+<dt><code>.zremember заметка</code> · <code>.zmemory</code> · <code>.zforget profile</code></dt>
+<dd>Основная модель сжимает заметку и старый профиль до 1200 символов без истории чата. Запрос расходует квоту. Профиль общий для диалогов этой темы. В обычном разговоре модель читает его по необходимости. Команда .zmemory показывает его прямо в чате. Удаление профиля сохраняет историю и старые факты. Удалить старый факт можно через .zforget 1. В деморежиме .zremember сохраняет нумерованные факты локально.</dd>
+<dt>Рабочие файлы</dt><dd>Попроси .zai создать файл или навык, прочитать его и внести изменения. Подробнее в <a href="GEMINI.md">описании симуляции</a>.</dd>
 <dt><code>.zcontext 16384</code> · <code>.zcompact</code> · <code>.zstats</code></dt><dd>Окно от 2048 до 1 000 000 токенов, по умолчанию 8192. Резерв 512. При заполнении примерно на 80% старые пары сворачиваются в выдержки. Счётчик o200k_base даёт оценку. HTTP-запрос ограничен 1 МиБ.</dd>
 <dt><code>.zfind слово</code> · <code>.zclear</code></dt><dd>Поиск до пяти совпадений, включая архив. Текстовая .zclear сразу очищает историю и сводку активного диалога в SQLite. В меню есть подтверждение. Роли, факты и сообщения Telegram сохраняются.</dd>
 </dl>
 <h2 id="files">Документы и срок хранения</h2>
-<p>Ответь на файл или элемент альбома командой <code>.zai Проверь документы</code>. Поддерживаются DOC, DOCX, текстовый PDF, TXT и MD. До 10 файлов по 10 МиБ, всего 25 МиБ. Для альбома проверяются девять соседних ID с каждой стороны. Если Telegram разделил файлы, проверь счётчик в ответе.</p>
+<p>В режиме Gemini модель может запрашивать следующие фрагменты. Далее описан деморежим.</p><p>Ответь на файл или элемент альбома командой <code>.zai Проверь документы</code>. Поддерживаются DOC, DOCX, текстовый PDF, TXT и MD. До 10 файлов по 10 МиБ, всего 25 МиБ. Для альбома проверяются девять соседних ID с каждой стороны. Если Telegram разделил файлы, проверь счётчик в ответе.</p>
 <p>Сначала API получает запрос, подпись и список вложений. Инструмент read_document принимает идентификатор и смещение. Демосервер запрашивает первые 1600 символов каждого документа. Для DOCX читаются абзацы и таблицы основной части. Парсер работает в дочернем процессе с ограничениями ресурсов. Открывай только доверенные документы.</p>
 <pre>.zexport pdf Первый раздел | Второй раздел
 .zexport docx Заметки со встречи
 .zexport pptx Цель | Эксперимент | Вывод</pre>
 <p>До 20 разделов, по 500 символов на слайд или 6000 на раздел документа. Можно ответить на обычный текст. Экспорт оформляет введённый текст с простыми заголовками. Результат отправляется в тот же чат.</p>
 <p>По умолчанию данные находятся в <code>~/.local/state/zam/</code>. Рядом с SQLite есть каталог .files. Внутри — папки тем с roles и skills, отдельно scratch. Роли 0.3 переносятся в Markdown при обращении к теме. Временные копии удаляются при выходе из запроса. После сбоя папки старше суток убираются при запуске или следующей команде. История и итоговые ответы хранятся отдельно. Используй тестовые данные в группах.</p>
+<h2 id="knowledge">База знаний и поиск</h2>
+<p>Ответь на текст или документ командой <code>.zam kb add Регламент</code>. Открой «База знаний» в .zam. Команда <code>.zam kb find отпуск</code> ищет локально. При обычном запросе .zai модель может запросить до трёх фрагментов. Удаление из базы — <code>.zam kb del номер</code>. История и полученные ранее ответы сохраняются отдельно.</p>
+<p><code>.zai --web запрос</code> отправляет запрос в Bing. Для программирования дополнительно используются Stack Overflow и индекс Python Docs. Модель может открыть две страницы. Не отправляй секреты.</p>
 <h2 id="skills">Добавить свой навык</h2>
-<p>Сохрани этот пример как SKILL.md и ответь на файл командой <code>.zskill add</code>. Поддерживается простой формат с двумя полями в указанном порядке. Имя начинается с латинской буквы в нижнем регистре, допускает цифры и дефис. Файл до 16 КиБ.</p>
+<p>Сохрани этот пример как SKILL.md и ответь на файл командой <code>.zskill add</code>. Нужны name и description. Многострочные описания поддерживаются. Имя начинается с латинской буквы в нижнем регистре, допускает цифры и дефис. Файл до 16 КиБ.</p>
 <pre>---
 name: editor
 description: Проверка структуры статьи
@@ -57,13 +75,19 @@ description: Проверка структуры статьи
 Выдели тезис и покажи, где не хватает примера.</pre>
 <p>Проверь <code>.zskill</code> и <code>.zai @editor Проверь статью</code>. Демо подтвердит загрузку инструкции. Удалить свой навык можно через <code>.zskill del editor</code>. Встроенные pdf, docx, pptx и heroku-development защищены от замены.</p>
 <p>Импорт одного файла из публичного GitHub запускается вручную. Подставь полный SHA коммита, проверь исходник по ссылке и введи полученный код подтверждения. Следующий предпросмотр заменяет предыдущий. Скрипты не скачиваются и не исполняются.</p>
+<p>Для набора навыков попроси .zai показать навыки по ссылке на репозиторий или папку. Вариант без модели — <code>.zskill repo https://github.com/OWNER/REPO</code>. Проверь исходники по ссылке на коммит и в течение 15 минут подтверди выбор, например <code>.zskill install код 1 3</code>. До восьми номеров за раз.</p>
 <pre>.zskill github owner/repo SHA40 folder/SKILL.md
 .zskill confirm код</pre>
 <h2>Если что-то пошло не так</h2>
 <p>При HTTP 401 проверь общий ключ обоих процессов. Если окно заполнено, отправь меньше файлов или увеличь .zcontext. Для скана без слоя текста понадобится внешнее распознавание. Если кнопок нет, используй .zam text.</p>
 <section id="english" lang="en"><h2>English quick guide</h2>
-<p>Run the first command block under <a href="#install">Setup</a> for an account-free demo on Linux. Type .zai Hello, then .exit. The tokenizer may download its vocabulary on first use. Telegram integration requires a working Heroku Userbot installation. Install requirements.txt in its compatible Python environment, plus Poppler, Fontconfig, DejaVu Sans and antiword.</p>
+<p>Use .zai --web QUERY for Bing and optional Stack Overflow search. Reply with .zam kb add TITLE to save a topic reference. Use .zam kb find QUERY for local search and .zam kb del NUMBER to remove a reference. Use .zskill repo URL to preview a GitHub skill tree, then .zskill install CODE 1 3.</p>
+<p>In Saved Messages, use .zam friend add Alex @username and approve with .zam confirm CODE. Friends can send text-only .zai requests in private via separate Gemini sessions without tools. This uses the owner’s quota. Revoke with .zam friend del Alex. Include one public HTTPS URL in .zai to read a page, or request a GitHub SKILL.md import by file URL. Review the file and run .zskill confirm CODE in the original topic.</p>
+<p>For Gemini, use the environment variables in <a href="#gemini">Gemini setup</a> for both processes. Requests use the cloud quota and Antigravity keeps its own history.</p><p>Run the first command block under <a href="#install">Setup</a> for an account-free demo on Linux. Type .zai Hello, then .exit. The tokenizer may download its vocabulary on first use. Telegram integration requires a working Heroku Userbot installation. Install requirements.txt in its compatible Python environment, plus Poppler, Fontconfig, DejaVu Sans and antiword.</p>
 <p>Use the second shell block to start the local API. Start Heroku with the same environment and load dist/ZAM.py by replying with .lm. Never start two clients with the same session. Check .zam text and .zmodel. Stop the API with <code>kill "$ZAM_PID"</code>.</p>
+<p>Use .zam access in Saved Messages. Light restricts delivery to the current chat. Standard (default) accepts .zai --to @username --read 5 draft a reply. Advanced allows the model to pick owner-approved recipients. Read content goes to Gemini and may persist in Antigravity. New text requires confirmation. Only exact approved templates can be sent automatically.</p>
+<p><a href="https://github.com/Chaek1403/zam-remake/blob/main/docs/PROVIDERS.md">Cloud providers</a> · Set keys locally. Use .zam add PROVIDER MODEL, .zai --model 2 REQUEST and .zstop. Preview updates every five seconds when available.</p>
+<p>Combine .zai --once and --model NAME for an isolated request with a temporary model. The active role applies. Local turns and facts are omitted, usage and Antigravity transcripts remain. Gemini receives the chat type and available group or channel name. It may edit the command, reply to it or send a new message in the same topic.</p>
 <p>Reply with .zai Read to a DOC, DOCX, PDF, TXT or MD file or album. Limits are 10 files, 10 MiB each and 25 MiB total. The demo requests the first 1,600 characters per file and reports a count. It does not perform OCR or reasoning. Use trusted files only. Temporary copies are removed when the run ends. After crashes, abandoned jobs older than 24 hours are swept at startup or on a later request. Chat questions and answers persist until .zclear.</p>
-<p>Try .zexport pptx Intro | Results to create two slides, or use pdf or docx. Use .zrole editor Write clearly to create a Markdown role. Reply to a SKILL.md matching the <a href="#skills">example</a> with .zskill add and invoke .zai @editor Review. GitHub imports require a full commit SHA and confirmation. Only one Markdown file is fetched. No scripts are executed.</p></section>
+<p>Try .zexport pptx Intro | Results to create two slides, or use pdf or docx. Use .zrole editor Write clearly to create a Markdown role. Reply to a SKILL.md matching the <a href="#skills">example</a> with .zskill add and invoke .zai @editor Review. Repository imports pin the commit and require a selection. Only Markdown instructions are installed. No scripts are executed.</p></section>
 </main></html>

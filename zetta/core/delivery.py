@@ -17,8 +17,18 @@ def split_text(text, limit=4000):
         yield text[start:]
 
 
-async def deliver(message, plan):
-    if plan["delivery"] != "edit" or not message.out:
+def delivery_mode(mode, target="current"):
+    if target != "current" or mode not in ("edit", "reply", "send"):
+        raise ValueError("Unsupported destination")
+    return mode
+
+
+async def deliver(message, plan, *, topic=0):
+    # Authorization is checked by the adapter before dispatch.
+    mode = delivery_mode(plan["delivery"], plan.get("target", "current"))
+    if mode == "edit" and not message.out:
+        mode = "reply"
+    if set(plan) - {"messages", "target", "delivery"}:
         raise ValueError("Unsupported destination")
     import io
     files=[]
@@ -34,9 +44,15 @@ async def deliver(message, plan):
         chunks.extend(split_text(item["content"]))
     if not 1 <= len(chunks) <= 5:
         raise ValueError("Invalid message count")
-    await message.edit(render_html(chunks[0]), parse_mode="html", link_preview=False)
+    options = {"parse_mode": "html", "link_preview": False}
+    if mode == "send" and topic:
+        options["reply_to"] = topic
+    send = {"edit": message.edit, "reply": message.reply}.get(mode)
+    if mode == "send":
+        send = message.respond
+    await send(render_html(chunks[0]), **options)
     for chunk in chunks[1:]:
-        await message.reply(chunk, parse_mode=None, link_preview=False)
+        await message.reply("↳ " + chunk, parse_mode=None, link_preview=False)
     for stream in files:
         await message.reply(file=stream,force_document=True)
 

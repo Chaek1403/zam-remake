@@ -1,4 +1,4 @@
-"""Local OpenAI-compatible test fixture. No upstream calls, logs or persistence."""
+"""Loopback Chat Completions service. Offline demo unless explicitly enabled."""
 import json
 import os
 import socket
@@ -12,7 +12,9 @@ MODELS = ("demo-chat", "demo-fast", "demo-code")
 PORT = 18763
 
 
-def create_app(key):
+def create_app(key, gateway=None):
+    from zam_gateway import MODEL, GatewayError
+    catalog = (MODEL,) if gateway else MODELS
     @web.middleware
     async def auth(request, handler):
         if not secrets.compare_digest(request.headers.get("Authorization","").encode(),
@@ -24,13 +26,13 @@ def create_app(key):
 
     async def models(request):
         return web.json_response({"object":"list","data":[
-            {"id":m,"object":"model","owned_by":"zam-local"} for m in MODELS]})
+            {"id":m,"object":"model","owned_by":"zam-local"} for m in catalog]})
 
     async def complete(request):
         try:
             body = await request.json()
             model, msgs = body["model"], body["messages"]
-            if model not in MODELS or not isinstance(msgs,list) or not msgs or body.get("stream"):
+            if model not in catalog or not isinstance(msgs,list) or not msgs or body.get("stream"):
                 raise ValueError
             if any(m["role"] not in ("system","assistant","user","tool") or
                    not isinstance(m["content"],str) for m in msgs) or msgs[-1]["role"] not in ("user","tool"):
@@ -41,7 +43,25 @@ def create_app(key):
         ident = uuid.uuid4().hex[:10]
         text = f"Тестовый ответ №{count}. Модель не подключена."
         message={"role":"assistant","content":text}
-        if body.get("tools"):
+        if gateway:
+            if request.headers.get("X-ZAM-Preview")=="1":
+                stream=web.StreamResponse(headers={"Content-Type":"application/x-ndjson"})
+                await stream.prepare(request)
+                async def write(event):
+                    await stream.write((json.dumps(event)+"\n").encode())
+                async def preview(value):
+                    await write({"preview":value})
+                try:
+                    final=await gateway.complete(body,preview)
+                    await write({"message":final})
+                except GatewayError as exc:
+                    await write({"error":exc.code})
+                return stream
+            try:
+                message=await gateway.complete(body)
+            except GatewayError as exc:
+                return web.json_response({"error":{"message":"Antigravity request failed"}},status=exc.code)
+        elif body.get("tools"):
             last=max(i for i,m in enumerate(msgs) if m["role"]=="user")
             meta=json.loads(msgs[last-1]["content"].split("\n")[-1])
             results=[json.loads(m["content"]) for m in msgs[last+1:] if m["role"]=="tool"]
@@ -80,12 +100,16 @@ def create_app(key):
 
 
 if __name__ == "__main__":
+    gateway=None
+    if os.getenv("ZAM_BACKEND")=="antigravity":
+        from zam_gateway import Gateway
+        gateway=Gateway(os.environ["ZAM_AGENT_DIR"])
     if len(sys.argv)==1:
         key=os.environ.get("ZAM_LOCAL_KEY")
         if not key:
             raise SystemExit("Set ZAM_LOCAL_KEY before starting the demo.")
-        web.run_app(create_app(key),host="127.0.0.1",port=int(os.getenv("ZAM_LOCAL_PORT",PORT)),access_log=None)
+        web.run_app(create_app(key,gateway),host="127.0.0.1",port=int(os.getenv("ZAM_LOCAL_PORT",PORT)),handler_cancellation=True,access_log=None)
         sys.exit(0)
     listener = socket.socket(fileno=int(sys.argv[1]))
-    web.run_app(create_app(sys.stdin.readline().strip()),sock=listener,
-                access_log=None,print=None,shutdown_timeout=2)
+    web.run_app(create_app(sys.stdin.readline().strip(),gateway),sock=listener,
+                handler_cancellation=True,access_log=None,print=None,shutdown_timeout=2)

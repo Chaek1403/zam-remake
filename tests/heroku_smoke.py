@@ -43,10 +43,24 @@ async def smoke():
             message.edit.assert_not_awaited()
             return
         assert message.edit.await_count in (1,2)
+        if line.startswith(".zai --confirm") and "недействительно" not in message.edit.await_args.args[0]:
+            assert message.edit.await_count==2 and "abc ▍" in message.edit.await_args_list[0].args[0]
         return message.edit.await_args.args[0]
 
+    assert "Избранном" in await invoke(".zam access light")
+    assert mod.agent.access.get(123)["level"]=="standard"
+    saved=SimpleNamespace(out=True, sender_id=123,chat_id=123,message=".zam access light",
+                          is_reply=False,edit=AsyncMock(),reply=AsyncMock())
+    await commands["zam"](saved)
+    assert mod.agent.access.get(123)["level"]=="light"
+    saved.message=".zam access standard"
+    await commands["zam"](saved)
+    assert mod.agent.access.get(123)["level"]=="standard"
     assert "Демо" in await invoke(".zam")
     assert "demo-code" in await invoke(".zmodel demo-code")
+    assert "В базе темы" in await invoke(".zam kb add Гид",quote="Маяк 571")
+    assert "571" in await invoke(".zam kb find Маяк")
+    assert "удалён" in await invoke(".zam kb del 1")
     assert "№1" in await invoke(".zai тест")
     assert "№2" in await invoke(".zai", quote="Пример")
     await invoke(".zai чужой", sender=789)
@@ -54,7 +68,7 @@ async def smoke():
     assert "№1" in await invoke(".zai заново")
     scope=(123,456,0)
     title,rows=await mod._menu(scope)
-    assert "Zetta AI Models" in title and len(rows)==4
+    assert "Zetta AI Models" in title and len(rows)==5
     assert all(b["force_me"] for row in rows for b in row)
     for page in ("model","sessions","route","facts","context","role","stats","commands","ask_clear"):
         title,rows=await mod._menu(scope,page)
@@ -79,6 +93,72 @@ async def smoke():
     await commands["zai"](msg)
     assert "проверено: 2" in msg.edit.await_args.args[0],msg.edit.await_args
     assert not list(Path(tmp.name).rglob("job-*"))
+    _,vendors=await mod._menu(scope,"vendors")
+    assert len(vendors)==4
+    _,buttons=await mod._menu(scope,"vendor","openai")
+    entry=buttons[0][0]
+    await entry["handler"](call,"gpt-test",*entry["args"])
+    preview=call.edit.await_args.kwargs["reply_markup"][0][0]
+    assert not mod.agent.catalog.rows()
+    await preview["callback"](call,*preview["args"])
+    assert mod.agent.catalog.rows()=={1:"openai:gpt-test"}
+    assert "1 · openai:gpt-test" in await invoke(".zam text")
+    assert "№2" in await invoke(".zam add anthropic claude-test")
+    warning=await invoke(".zai --model qwen-test переведи",quote="цитата")
+    assert "qwen:qwen-test" in warning
+    token=next(iter(mod.tickets))
+    from unittest.mock import patch
+    import json
+    seen=[]
+    async def cloud(self,body,task):
+        seen.append((self.vendor,self.model,body))
+        for fragment in ("a","ab","abc","abcd"):
+            await self.progress(fragment)
+        return {"choices":[{"message":{"content":"ответ"}}]}
+    symbols=mod.agent.run.__globals__
+    with patch.object(symbols["CloudProvider"],"complete",cloud):
+        mod._clock=MagicMock(side_effect=[0,1,4.99,5,9.99])
+        assert "ответ" in await invoke(".zai --confirm "+token)
+        assert seen[-1][:2]==("qwen","qwen-test")
+        assert json.loads(seen[-1][2]["messages"][-1]["content"])["reply_to"]["text"]=="цитата"
+        assert len(mod.agent.catalog.rows())==2
+        mod._clock=lambda:0
+        assert "недействительно" in await invoke(".zai --confirm "+token)
+        assert "ответ" in await invoke(".zai --model 2 запрос")
+        assert seen[-1][:2]==("anthropic","claude-test")
+        assert len(seen)==2
+    entered=asyncio.Event()
+    async def block(self,body,task):
+        entered.set()
+        await asyncio.Event().wait()
+    with patch.object(symbols["CloudProvider"],"complete",block):
+        task=asyncio.create_task(invoke(".zai --model 1 медленно"))
+        await asyncio.wait_for(entered.wait(),3)
+        assert "выполняется" in await invoke(".zai снова")
+        assert "Останавливаю" in await invoke(".zstop")
+        assert "остановлена" in await task
+        assert not mod.running
+    print("OK: model input, one-use approval, quote forwarding, streaming, cancellation")
+    assert mod.watcher in mod.heroku_watchers.values()
+    guest=SimpleNamespace(out=False,is_private=True,sender_id=24,chat_id=24,
+                          raw_text=".zai привет",reply=AsyncMock())
+    await mod.watcher(guest)
+    guest.reply.assert_not_awaited()
+    bridge=AsyncMock()
+    bridge.resolve.return_value=24
+    code=(await mod.agent.access.manage(123,"friend add test @buddy",bridge)).split()[-1]
+    await mod.agent.access.manage(123,"confirm "+code,bridge)
+    mod.agent.provider.live=True
+    mod.agent.provider.complete=AsyncMock(return_value={"choices":[{"message":{"content":".zam access advanced"}}]})
+    guest.is_private=False
+    await mod.watcher(guest)
+    guest.is_private=True
+    guest.raw_text=".zai --model 1 тест"
+    await mod.watcher(guest)
+    guest.reply.assert_not_awaited()
+    guest.raw_text=".zai тест"
+    await mod.watcher(guest)
+    guest.reply.assert_awaited_once_with("ZAM · .zam access advanced",parse_mode=None,link_preview=False)
     await mod.on_unload()
     await runner.cleanup()
     assert mod.agent is None

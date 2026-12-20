@@ -5,7 +5,15 @@
 ZAM is a [Heroku Userbot](https://github.com/Heroku-userbot/Heroku) module for managing conversations, roles and documents in Telegram. It rebuilds [Zetta for Hikka](https://github.com/Chaek1403/Zetta-Hikka-AI) around an independent core and a Telegram adapter.
 
 > [!NOTE]
-> **Version 0.4.0 uses a local demo API.** The server simulates model responses and calls tools. File extraction and export run locally. Text generation, translation and content analysis are unavailable. The Telegram interface is in Russian.
+> **1.0.0** supports Gemini Helium High through a local Antigravity Hub. The server defaults to an offline demo. Live requests use the signed-in Antigravity account and consume its quota.
+
+[Gemini setup](docs/GEMINI.md) · [Target architecture HTML](docs/architecture.html)
+
+The MVP targets Heroku Userbot. Standalone and Telegram Bot API adapters are planned. [MVP validation notes (Russian)](docs/MVP.md)
+
+## Cloud APIs
+
+[Provider setup](docs/PROVIDERS.md) · OpenAI, Anthropic, OpenRouter, DeepSeek, Gemini and Qwen. Store keys locally. Add a model under `.zam`, select it with `.zai --model 2 request` and stop with `.zstop`. History is sent to the selected API unless you use `--once`.
 
 ## Features
 
@@ -15,7 +23,17 @@ ZAM is a [Heroku Userbot](https://github.com/Heroku-userbot/Heroku) module for m
 - Built-in and custom skills with `SKILL.md` imports pinned to a GitHub commit SHA.
 - Text extraction from PDF, DOCX, DOC, TXT and MD files, including Telegram albums.
 - Text export to PDF, DOCX and PPTX.
-- Owner-only commands and inline menus.
+- Owner-controlled settings and optional guest access.
+
+## Contacts and links
+
+In Saved Messages, use .zam friend add Alex @username and approve with .zam confirm CODE. Friends can send text-only .zai requests in private via separate Gemini sessions without tools. This uses the owner’s quota. Revoke with .zam friend del Alex.
+
+Include one public HTTPS URL in .zai to read a page, or request a GitHub SKILL.md import by file URL. Review the file and run .zskill confirm CODE in the original topic.
+
+## Search, knowledge and skill collections
+
+Use `.zai --web query` for Bing search. Low-relevance programming queries may also go to Stack Overflow. Reply to text or a document with `.zam kb add Title`. Use `.zam kb`, `.zam kb find keyword` and `.zam kb del number` to manage local references. Preview a repository with `.zskill repo https://github.com/OWNER/REPO`, then select up to eight Markdown skills with `.zskill install CODE 1 3`.
 
 ## Quick start
 
@@ -44,11 +62,20 @@ Enter `.zai Hello` to send a test request and `.exit` to quit. On first use, `ti
 | --- | --- |
 | `.zam` | Open the menu |
 | `.zai <request>` | Send a request or process attachments by replying to a message |
+| `.zremember <note>` | Update the topic profile using the main model without conversation history |
+| `.zmemory` | Display the profile and pinned facts in the current chat |
+| `.zforget profile` | Delete the local topic profile |
+| `.zai --once <request>` | Keep the role, skip history, facts and local turn storage |
+| `.zai --model <model> <request>` | Override the model for one turn |
 | `.znew <name>` | Create a conversation |
 | `.zrole <name> <instructions>` | Save and activate a role |
 | `.zskill` | List available skills |
 | `.zexport pdf <text>` | Create a PDF from text |
 | `.help ZAM` | Show module help |
+
+Ask Gemini to reply to the command or send a separate message. By default ZAM edits the command. Delivery stays in the original chat and topic. Gemini receives the chat type and available group or channel title. Antigravity retains its own transcripts even with `--once`.
+
+Use .zam access in Saved Messages. Light restricts delivery to the current chat. Standard (default) accepts .zai --to @username --read 5 draft a reply. Advanced allows the model to pick owner-approved recipients. Read content goes to Gemini and may persist in Antigravity. [Configuration and limits](docs/GEMINI.md).
 
 ## Documentation
 

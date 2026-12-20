@@ -5,6 +5,8 @@
 !tests/
 !requirements.txt
 !server.py
+!zam_gateway.py
+!GEMINI.md
 !build.py
 **/__pycache__/
 **/*.key

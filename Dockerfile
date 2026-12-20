@@ -7,7 +7,7 @@ COPY zetta/ zetta/
 COPY builtin_skills/ builtin_skills/
 COPY adapters/__init__.py adapters/console.py adapters/
 COPY tests/test_server.py tests/test_server.py
-COPY server.py build.py ./
+COPY server.py zam_gateway.py GEMINI.md build.py ./
 USER zetta
 RUN python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"
 CMD ["python", "-B", "-m", "adapters.console"]

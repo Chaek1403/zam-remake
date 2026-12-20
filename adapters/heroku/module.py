@@ -1,3 +1,7 @@
+from zetta.core.access import LEVELS
+from zetta.providers.catalog import ENDPOINTS, validate_route, rate_notice
+import time
+import secrets
 from zetta.core.permissions import same_album, owner_command
 from .. import loader, utils
 import tempfile
@@ -8,9 +12,35 @@ import asyncio
 from pathlib import Path
 from zetta.core import Agent, plan
 from zetta.providers.local import LocalProvider, ZAMError
-from zetta.core.delivery import deliver, render_html
+from zetta.core.delivery import deliver, render_html, split_text
 
-__version__ = (0,4,0)
+__version__ = (1,0,0)
+
+
+class TelegramAccess:
+    def __init__(self,client,owner):
+        self.client,self.owner=client,owner
+
+    async def resolve(self,alias,*,human=False):
+        try:
+            entity=await self.client.get_entity(alias)
+        except Exception:
+            raise ZAMError("Не удалось найти адресата.") from None
+        if (type(entity).__name__!="User" or entity.id in (self.owner,777000,42777)
+                or getattr(entity,"deleted",False) or alias in ("@botfather","@telegram")
+                or (getattr(entity,"username",None) or "").lower()!=alias[1:]):
+            raise ZAMError("Доступны только личные диалоги и боты с публичным именем.")
+        if human and (getattr(entity,"bot",False) or getattr(entity,"support",False)):
+            raise ZAMError("Для доступа друга выбери человека.")
+        return entity.id
+
+    async def read(self,peer,limit):
+        rows=await self.client.get_messages(peer,limit=limit)
+        return [{"author":"owner" if row.out else "peer","text":row.raw_text[:400]}
+                for row in reversed(rows) if row.raw_text]
+
+    async def send(self,peer,text):
+        await self.client.send_message(peer,text,parse_mode=None,link_preview=False)
 
 
 @loader.tds
@@ -24,8 +54,16 @@ class ZAMMod(loader.Module):
         file=folder/f"zam-{self.tg_id}.sqlite3"
         file.touch(mode=0o600,exist_ok=True)
         self.agent=Agent(LocalProvider(),file)
+        self.running={}
+        self.tickets={}
+        self._clock=time.monotonic
 
     async def on_unload(self):
+        tasks=list(self.running.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks,return_exceptions=True)
+        self.tickets.clear()
         self.agent.close()
         self.agent=None
 
@@ -40,21 +78,46 @@ class ZAMMod(loader.Module):
               [btn("Диалоги","sessions"),btn("Контекст","context")],
               [btn("Задачи","route"),btn("Статистика","stats")],
               [btn("Память","facts"),btn("Команды","commands")]]
+        home.append([btn("Провайдеры","vendors")])
+        home[-1].append(btn("База знаний","kb"))
+        if scope[0]==scope[1]:
+            home.append([btn("🔐 Допуск","access"),btn("Контакты","friend")])
         choices=[]
-        if action=="route_for":
+        if action=="vendors":
+            text="Провайдеры · Добавить модель\nВыбери API и введи только название модели. Ключи вводятся на компьютере."
+            rows=[[btn(v,"vendor",v) for v in list(ENDPOINTS)[i:i+2]] for i in range(0,len(ENDPOINTS),2)]
+        elif action=="vendor" and value in ENDPOINTS:
+            text=f"{value} · Введи ID модели, без ключа.\nТекстовый режим: .zam add {value} имя"
+            rows=[[{"text":"Добавить собственную модель","input":"Проверить название модели",
+                    "handler":self._model_input,"args":(scope,value),"force_me":True}]]
+        elif action=="preview":
+            validate_route(value)
+            text="Сохранить "+value+"?\n"+rate_notice(value)+"\nВыбранная модель получит контекст, если не указать --once."
+            rows=[[btn("Сохранить","save_model",value,"success"),btn("Отмена","vendors")]]
+        elif action=="save_model":
+            index=self.agent.catalog.add(value)
+            text=f"✅ Модель №{index} · {value}\n.zai --model {index} запрос"
+            rows=[[btn("Назначить","route")]]
+        elif action=="friend" and scope[:2]==(self.tg_id,self.tg_id):
+            text=self.agent.access.contacts(self.tg_id)
+            rows=[]
+        elif action=="access" and scope[0]==scope[1]:
+            text=await self.agent.access.manage(self.tg_id,"access "+value,TelegramAccess(self._client,self.tg_id))
+            rows=[[btn(label,"access",key)] for key,label in LEVELS.items()]
+        elif action=="route_for":
             text=f"📝 Выбери модель для {value}:"
-            choices=[btn(m,"route",value+" "+m) for m in await self.agent.provider.models()]
+            choices=[btn(m,"route",value+" "+m) for m in await self.agent.choices()]
             rows=[]
         elif action=="ask_clear":
             name=self.agent.memory.load(json.dumps(scope))["current"]
             text=f"🤔 Очистить историю диалога {name}?\nРоль и закреплённые факты сохранятся."
             rows=[[btn("Очистить","clear",name,"danger"),btn("Отмена","status")]]
         elif action=="facts":
-            text="📝 Память чата\n.zremember <факт>\n.zforget <номер>\n.zmemory — показать факты в чате\n.zfind <текст> — поиск по истории"
+            text="📝 Память чата\n.zai Покажи мой long-memory\n.zai Запомни в long-memory, что …\n.zremember <факт> — основной моделью вне диалога\n.zforget profile — удалить профиль\n.zforget <номер> — удалить закреплённый факт\n.zmemory — показать профиль и факты в чате\n.zfind <текст> — поиск по истории"
             rows=[]
         elif action=="commands":
             text=("💬 Команды Zetta AI Models\n.zai <запрос>\n.zcode <задача>\n"
-                  ".rewrite <инструкция>\n.translate <язык>\n.zskill · .zexport pdf|docx|pptx текст\n.zai по reply на документ или альбом\n\nДля перевода и правки ответь на сообщение.\n.help ZAM — все команды")
+                  ".rewrite <инструкция>\n.translate <язык>\n.zskill · .zexport pdf|docx|pptx текст\n.zai по reply на документ или альбом\n.zai --web запрос · .zam kb\n.zai Прочитай https://example.com/\n.zai Установи навык <ссылка GitHub на SKILL.md>\n.zam friend — контакты в Избранном\n\nДля перевода и правки ответь на сообщение.\n.help ZAM — все команды")
             rows=[]
         else:
             if action=="clear" and not value:
@@ -66,7 +129,7 @@ class ZAMMod(loader.Module):
             if action=="status":
                 return render_html(text),home
             if action=="model" and not value:
-                choices=[btn(m,"model",m) for m in await self.agent.provider.models()]
+                choices=[btn(m,"model",m) for m in await self.agent.choices()]
             elif action=="route" and not value:
                 rows=[[btn("Чат","route_for","chat"),btn("Код","route_for","code")],
                       [btn("Перевод","route_for","translate"),btn("Правка","route_for","rewrite")]]
@@ -92,6 +155,16 @@ class ZAMMod(loader.Module):
         rows.append([btn("⬅️ Назад","status")])
         return render_html(text),rows
 
+    async def _model_input(self,call,value,scope,vendor):
+        if call.from_user.id!=self.tg_id or scope[0]!=self.tg_id:
+            return
+        try:
+            text,buttons=await self._menu(scope,"preview",vendor+":"+value.strip())
+        except ZAMError:
+            text,buttons=await self._menu(scope,"vendor",vendor)
+            text="⚠️ Проверь ID модели.\n"+text
+        await call.edit(text,reply_markup=buttons,force_me=True)
+
     async def _click(self,call,scope,action,value,page):
         if call.from_user.id!=self.tg_id or scope[0]!=self.tg_id:
             return
@@ -104,14 +177,157 @@ class ZAMMod(loader.Module):
         except Exception:
             await call.answer("⚠️ Не удалось обновить меню. Открой .zam ещё раз.")
 
-    async def _handle(self,message,action):
-        if not owner_command(message.out,message.sender_id,self.tg_id):
+    @loader.watcher("only_messages","in")
+    async def watcher(self,message):
+        if (not getattr(message,"is_private",False) or getattr(message,"out",True)
+                or getattr(message,"via_bot_id",None) or getattr(message,"fwd_from",None)
+                or getattr(message,"edit_date",None) or getattr(message,"media",None)):
             return
-        scope=(self.tg_id,message.chat_id,utils.get_topic(message) or 0)
+        peer=message.sender_id
+        if not peer or peer==self.tg_id or peer!=message.chat_id:
+            return
+        line=getattr(message,"raw_text","") or ""
+        key=("guest",peer)
+        if not line.startswith(".zai ") or key in self.running or not self.agent:
+            return
+        question=line[5:].strip()
+        if question.startswith("--") or not self.agent.access.guest(self.tg_id,peer):
+            return
+        self.running[key]=asyncio.current_task()
+        try:
+            answer=await self.agent.access.guest_answer(self.tg_id,peer,question,self.agent.provider)
+            if answer:
+                # One plain reply, always prefixed so generated commands cannot run.
+                chunk=next(split_text(answer,3950))
+                await message.reply("ZAM · "+chunk+("…" if chunk!=answer else ""),
+                                    parse_mode=None,link_preview=False)
+        except Exception:
+            # Do not expose a guest question or private diagnostics in Heroku logs.
+            return
+        finally:
+            self.running.pop(key,None)
+
+    async def _handle(self,message,action):
+        if (not owner_command(message.out,message.sender_id,self.tg_id)
+                or getattr(message,"fwd_from",None) or getattr(message,"via_bot_id",None)) :
+            return
+        topic=utils.get_topic(message) or 0
+        scope=(self.tg_id,message.chat_id,topic)
+        if action=="stop":
+            task=self.running.get(scope)
+            stopped=bool(task and task.cancel())
+            await deliver(message,plan("Останавливаю запрос в этой теме." if stopped else "Нет активного запроса."))
+            return
+        if action not in ("ask","code","rewrite","translate","export","remember"):
+            return await self._execute(message,action,scope)
+        if scope in self.running:
+            await deliver(message,plan("Запрос уже выполняется. Для остановки введи .zstop"))
+            return
+        task=asyncio.create_task(self._execute(message,action,scope))
+        self.running[scope]=task
+        try:
+            await task
+        except asyncio.CancelledError:
+            await deliver(message,plan("⏹ Обработка остановлена. Провайдер мог учесть запрос."))
+        finally:
+            self.running.pop(scope,None)
+
+    async def _execute(self,message,action,scope):
+        topic=scope[2]
+        dispatched=False
+        approved=None
+        streamed=False
+        initial=getattr(message,"raw_text","")
+        last_update=self._clock()
+        async def progress(partial):
+            nonlocal last_update,streamed
+            now=self._clock()
+            if now-last_update>=5:
+                last_update=now
+                try:
+                    await message.edit("💡 "+partial[-1750:]+" ▍",parse_mode=None,link_preview=False)
+                    streamed=True
+                except Exception:
+                    last_update=float("inf")
+
+        async def dispatch(response):
+            nonlocal dispatched
+            dispatched=True
+            if streamed and initial and response["delivery"]!="edit":
+                await message.edit(initial,parse_mode=None,link_preview=False)
+            await deliver(message,response,topic=topic)
+
+        # Use cached public-facing labels only. No lookup, phone, username or numeric ID.
+        private = bool(getattr(message,"is_private",False))
+        title = getattr(getattr(message,"chat",None),"title",None)
+        source = {"sender":"owner","target":"current","topic":bool(topic),
+                  "chat_type":"private" if private else "group" if getattr(message,"is_group",False) else "channel",
+                  "delivery":["edit","reply","send"]}
+        if not private and isinstance(title,str) and title.strip():
+            source["chat_title"]=" ".join(title.split())[:100]
         text=(utils.get_args_raw(message) or "").strip()
+        if action=="status" and text.partition(" ")[0]=="kb":
+            action="kb"
+            text=text.partition(" ")[2].strip()
+        saved=message.chat_id==self.tg_id and not topic
+        bridge=TelegramAccess(getattr(self,"_client",None),self.tg_id)
+        policy=self.agent.access
+        source["level"]=policy.get(self.tg_id)["level"]
+        grant=None
         quote=""
         original=None
         try:
+            if action=="status" and text.startswith("add "):
+                parts=text.split()
+                if len(parts)!=3:
+                    raise ZAMError(".zam add провайдер имя_модели")
+                route=parts[1]+":"+parts[2]
+                index=self.agent.catalog.add(route)
+                await deliver(message,plan(f"✅ Модель №{index} · {route}"))
+                return
+            if action=="ask":
+                now=time.monotonic()
+                self.tickets={k:v for k,v in self.tickets.items() if v[0]>now}
+                if text.startswith("--confirm "):
+                    ticket=self.tickets.pop(text.split(maxsplit=1)[-1],None)
+                    if not ticket or ticket[1]!=scope:
+                        raise ZAMError("Подтверждение недействительно или истекло.")
+                    _,_,approved,text,original_message=ticket
+                else:
+                    original_message=message
+                requested=re.match(r"^(?:--once\s+)?--model\s+(\S+)",text)
+                if requested and not approved:
+                    name=requested.group(1)
+                    local=["gemini-helium-high"] if self.agent.provider.live else ["demo-chat","demo-code","demo-fast"]
+                    route,saved_model=self.agent.catalog.resolve(name,local)
+                    if not saved_model:
+                        if len(self.tickets)>=16:
+                            raise ZAMError("Слишком много ожиданий подтверждения.")
+                        token=secrets.token_hex(6)
+                        self.tickets[token]=(now+300,scope,route,text,message)
+                        await deliver(message,plan("⚠️ Разовый запрос · "+route+"\n"+rate_notice(route)+
+                            "\nПровайдер получит запрос, цитату, доступные вложения и контекст (без истории при --once). Модель не сохранится.\nПодтвердить за 5 минут: .zai --confirm "+token))
+                        return
+            else:
+                original_message=message
+            if action=="status" and text.partition(" ")[0] in ("friend","access","allow","auto","revoke","confirm","cancel"):
+                if not saved:
+                    raise ZAMError("Управляй допуском только в Избранном.")
+                result=await policy.manage(self.tg_id,text,bridge)
+                dispatched=True
+                await deliver(message,plan(result))
+                return
+            if action=="ask":
+                match=re.fullmatch(r"--to\s+(\S+)(?:\s+--read\s+(\d{1,2}))?\s+(.+)",text,re.S)
+                if text.startswith("--to") and (not match or not saved or not self.agent.provider.live):
+                    raise ZAMError("В Избранном с Gemini: .zai --to @username --read 5 запрос")
+                if match:
+                    alias,count,text=match.groups()
+                    if text.startswith("--read") or not text.strip():
+                        raise ZAMError("Укажи от 0 до 20 сообщений и запрос.")
+                    grant=await policy.grant(self.tg_id,bridge,alias,int(count or 0))
+                elif saved and self.agent.provider.live and "--once" not in text.split():
+                    grant=await policy.grant(self.tg_id,bridge)
             if action=="status" and text!="text" and getattr(self.inline,"init_complete",False) is True:
                 try:
                     title,keys=await self._menu(scope)
@@ -120,8 +336,12 @@ class ZAMMod(loader.Module):
                         return
                 except Exception as exc:
                     print("ZAM menu:",type(exc).__name__,flush=True)
-            if action in ("ask","code","translate","rewrite","role","skill","export") and message.is_reply:
-                original=await message.get_reply_message()
+            if action in ("ask","code","translate","rewrite","role","skill","export","kb") and original_message.is_reply:
+                original=await original_message.get_reply_message()
+                sender=getattr(original,"sender",None)
+                author="owner" if getattr(original,"sender_id",None)==self.tg_id else (
+                    getattr(sender,"first_name",None) or getattr(sender,"title",None) or "participant")
+                source["reply_to"]={"author":str(author)[:80],"kind":"document" if getattr(original,"document",None) else "message"}
                 quote=getattr(original,"raw_text","") or ""
                 if (action=="role" or (action=="skill" and text=="add")) and getattr(original,"file",None):
                     f=original.file
@@ -137,15 +357,18 @@ class ZAMMod(loader.Module):
                 text=""
             with tempfile.TemporaryDirectory(dir=self.agent.memory.workspace.scratch,prefix="job-") as tmp:
                 paths=[]
-                if action in ("ask","code") and getattr(original,"document",None):
+                if (action in ("ask","code") or (action=="kb" and text.startswith("add "))) and getattr(original,"document",None):
                     paths=await asyncio.wait_for(self._documents(original,Path(tmp)),90)
-                response=await self.agent.run(scope,action,text,quote,paths)
+                response=await self.agent.run(scope,action,text,quote,paths,source=source,dispatch=dispatch,grant=grant,progress=progress,approved=approved)
         except ZAMError as exc:
             response=plan(str(exc))
         except Exception as exc:
             print("ZAM error:",type(exc).__name__,flush=True)
-            response=plan("⚠️ Не удалось выполнить команду. Попробуй ещё раз.")
-        await deliver(message,response)
+            response=plan("⚠️ Не удалось подтвердить операцию. Проверь результат перед повтором.")
+        if not dispatched:
+            if grant and grant.receipts:
+                response["messages"][0]["content"]+="\n"+"\n".join(grant.receipts)
+            await deliver(message,response,topic=topic)
 
     async def _documents(self, original, folder):
         items=[original]
@@ -179,7 +402,7 @@ class ZAMMod(loader.Module):
 
     @loader.owner
     async def zskillcmd(self,message):
-        """Навыки — список, add по reply на SKILL.md, github, confirm, del."""
+        """Навыки — add, github, confirm, repo URL, install код номера, del."""
         await self._handle(message,"skill")
 
     @loader.owner
@@ -191,6 +414,12 @@ class ZAMMod(loader.Module):
     async def zamcmd(self,message):
         """Настройки Zetta. Для текстового режима — .zam text."""
         await self._handle(message,"status")
+
+    @loader.owner
+    async def zstopcmd(self,message):
+        """Остановить активный запрос в текущей теме."""
+        await self._handle(message,"stop")
+    zstopcmd.alias="stop"
 
     @loader.owner
     async def zaicmd(self,message):
@@ -229,17 +458,17 @@ class ZAMMod(loader.Module):
 
     @loader.owner
     async def zmemorycmd(self,message):
-        """Посмотри закреплённые факты."""
+        """Посмотри профиль и закреплённые факты."""
         await self._handle(message,"memory")
 
     @loader.owner
     async def zremembercmd(self,message):
-        """Запомни факт в этой теме."""
+        """Обнови профиль основной моделью без истории диалога."""
         await self._handle(message,"remember")
 
     @loader.owner
     async def zforgetcmd(self,message):
-        """Удали закреплённый факт по номеру."""
+        """Удали факт по номеру или профиль через .zforget profile."""
         await self._handle(message,"forget")
 
     @loader.owner

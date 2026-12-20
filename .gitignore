@@ -16,3 +16,9 @@ config*.json
 local-heroku/
 AGENTS.md
 STATUS.md
+
+/workspace simulation/skills/custom/*
+/workspace simulation/skills/downloaded/*
+!/workspace simulation/skills/custom/.gitkeep
+!/workspace simulation/skills/downloaded/.gitkeep
+/workspace simulation/private/

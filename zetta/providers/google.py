@@ -1,1 +1,1 @@
-"""Reserved for a future cloud adapter. No network implementation in 0.4."""
+"""Google uses the compatible Chat Completions endpoint in catalog.py."""
